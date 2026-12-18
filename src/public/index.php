@@ -40,7 +40,7 @@ require __DIR__ . '/partials/nav.php';
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
       <h1 class="h3 mb-1">Tableau de bord</h1>
-      <p class="text-secondary mb-0">Vue synthétique des collections MongoDB 7</p>
+      <p class="text-secondary mb-0">Vue synthétique des données</p>
     </div>
   </div>
 
