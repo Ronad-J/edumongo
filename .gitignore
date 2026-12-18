@@ -1,0 +1,4 @@
+src/vendor/
+src/frontend/node_modules/
+src/public/dist/
+.DS_Store

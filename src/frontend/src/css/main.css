@@ -1,0 +1,27 @@
+:root {
+  --bg-main: #0b1120;
+  --bg-card: rgba(15, 23, 42, 0.88);
+  --border-card: rgba(148, 163, 184, 0.18);
+  --accent: #6366f1;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: #e2e8f0;
+}
+
+.glass-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 1rem;
+  backdrop-filter: blur(10px);
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.table-responsive {
+  border-radius: 0.75rem;
+}
