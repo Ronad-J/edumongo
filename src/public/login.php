@@ -101,7 +101,6 @@ require __DIR__ . '/partials/nav.php';
 
     <hr class="border-secondary-subtle my-4">
     <div class="small text-secondary">
-      <!-- Comptes de démo : <code>admin@edumongo.local</code> / <code>Admin123!</code> -->
     </div>
   </div>
 </main>
