@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/csrf.php';
 
 requireRole(['admin', 'trainer']);
 
@@ -12,39 +13,44 @@ $message = null;
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'admin') {
-    $action = (string)($_POST['action'] ?? '');
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Jeton CSRF invalide ou expiré.';
+    } else {
 
-    if ($action === 'create') {
-        $code = strtoupper(trim((string)($_POST['trainer_code'] ?? '')));
-        $name = trim((string)($_POST['name'] ?? ''));
-        $email = strtolower(trim((string)($_POST['email'] ?? '')));
-        $specialty = trim((string)($_POST['specialty'] ?? 'Développement'));
-        $hourlyRate = max(1, (int)($_POST['hourly_rate'] ?? 65));
+        $action = (string)($_POST['action'] ?? '');
 
-        if ($code === '' || $name === '' || $email === '') {
-            $error = 'Code, nom et e-mail sont obligatoires.';
-        } else {
-            try {
-                $db->trainers->insertOne([
-                    'trainer_code' => $code,
-                    'name' => $name,
-                    'email' => $email,
-                    'specialty' => $specialty,
-                    'hourly_rate' => $hourlyRate,
-                    'created_at' => new MongoDB\BSON\UTCDateTime(),
-                ]);
-                $message = 'Formateur ajouté.';
-            } catch (Throwable $e) {
-                $error = 'Impossible d’ajouter ce formateur (code ou e-mail déjà utilisé).';
+        if ($action === 'create') {
+            $code = strtoupper(trim((string)($_POST['trainer_code'] ?? '')));
+            $name = trim((string)($_POST['name'] ?? ''));
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $specialty = trim((string)($_POST['specialty'] ?? 'Développement'));
+            $hourlyRate = max(1, (int)($_POST['hourly_rate'] ?? 65));
+
+            if ($code === '' || $name === '' || $email === '') {
+                $error = 'Code, nom et e-mail sont obligatoires.';
+            } else {
+                try {
+                    $db->trainers->insertOne([
+                        'trainer_code' => $code,
+                        'name' => $name,
+                        'email' => $email,
+                        'specialty' => $specialty,
+                        'hourly_rate' => $hourlyRate,
+                        'created_at' => new MongoDB\BSON\UTCDateTime(),
+                    ]);
+                    $message = 'Formateur ajouté.';
+                } catch (Throwable $e) {
+                    $error = 'Impossible d’ajouter ce formateur (code ou e-mail déjà utilisé).';
+                }
             }
-        }
-    } elseif ($action === 'delete') {
-        $id = (string)($_POST['id'] ?? '');
-        try {
-            $db->trainers->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
-            $message = 'Formateur supprimé.';
-        } catch (Throwable $e) {
-            $error = 'Suppression impossible.';
+        } elseif ($action === 'delete') {
+            $id = (string)($_POST['id'] ?? '');
+            try {
+                $db->trainers->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
+                $message = 'Formateur supprimé.';
+            } catch (Throwable $e) {
+                $error = 'Suppression impossible.';
+            }
         }
     }
 }
@@ -67,6 +73,7 @@ require __DIR__ . '/partials/nav.php';
 
   <?php if ($role === 'admin'): ?>
     <form method="post" class="glass-card p-3 mb-4 row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="action" value="create">
       <div class="col-md-2">
         <label class="form-label small">Code</label>
@@ -117,6 +124,7 @@ require __DIR__ . '/partials/nav.php';
             <?php if ($role === 'admin'): ?>
               <td class="text-end">
                 <form method="post" class="d-inline" onsubmit="return confirm('Supprimer ce formateur ?');">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="id" value="<?= htmlspecialchars((string)$t['_id'], ENT_QUOTES, 'UTF-8') ?>">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>

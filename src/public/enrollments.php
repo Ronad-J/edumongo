@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/csrf.php';
 
 requireRole(['admin', 'trainer', 'student']);
 
@@ -24,40 +25,45 @@ foreach ($coursesList as $c) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($role, ['admin', 'trainer'], true)) {
-    $action = (string)($_POST['action'] ?? '');
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Jeton CSRF invalide ou expiré.';
+    } else {
 
-    if ($action === 'create') {
-        $studentIdRaw = (string)($_POST['student_id'] ?? '');
-        $courseIdRaw = (string)($_POST['course_id'] ?? '');
-        $status = (string)($_POST['status'] ?? 'enrolled');
-        if (!in_array($status, ['enrolled', 'in_progress', 'completed'], true)) {
-            $status = 'enrolled';
-        }
-        $progress = match ($status) {
-            'completed' => 100,
-            'in_progress' => max(1, min(99, (int)($_POST['progress'] ?? 25))),
-            default => 0,
-        };
+        $action = (string)($_POST['action'] ?? '');
 
-        try {
-            $db->enrollments->insertOne([
-                'student_id' => new MongoDB\BSON\ObjectId($studentIdRaw),
-                'course_id' => new MongoDB\BSON\ObjectId($courseIdRaw),
-                'status' => $status,
-                'progress' => $progress,
-                'enrolled_at' => new MongoDB\BSON\UTCDateTime(),
-            ]);
-            $message = 'Inscription enregistrée.';
-        } catch (Throwable $e) {
-            $error = 'Inscription impossible (étudiant déjà inscrit à cette formation).';
-        }
-    } elseif ($action === 'delete' && $role === 'admin') {
-        $id = (string)($_POST['id'] ?? '');
-        try {
-            $db->enrollments->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
-            $message = 'Inscription supprimée.';
-        } catch (Throwable $e) {
-            $error = 'Suppression impossible.';
+        if ($action === 'create') {
+            $studentIdRaw = (string)($_POST['student_id'] ?? '');
+            $courseIdRaw = (string)($_POST['course_id'] ?? '');
+            $status = (string)($_POST['status'] ?? 'enrolled');
+            if (!in_array($status, ['enrolled', 'in_progress', 'completed'], true)) {
+                $status = 'enrolled';
+            }
+            $progress = match ($status) {
+                'completed' => 100,
+                'in_progress' => max(1, min(99, (int)($_POST['progress'] ?? 25))),
+                default => 0,
+            };
+
+            try {
+                $db->enrollments->insertOne([
+                    'student_id' => new MongoDB\BSON\ObjectId($studentIdRaw),
+                    'course_id' => new MongoDB\BSON\ObjectId($courseIdRaw),
+                    'status' => $status,
+                    'progress' => $progress,
+                    'enrolled_at' => new MongoDB\BSON\UTCDateTime(),
+                ]);
+                $message = 'Inscription enregistrée.';
+            } catch (Throwable $e) {
+                $error = 'Inscription impossible (étudiant déjà inscrit à cette formation).';
+            }
+        } elseif ($action === 'delete' && $role === 'admin') {
+            $id = (string)($_POST['id'] ?? '');
+            try {
+                $db->enrollments->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
+                $message = 'Inscription supprimée.';
+            } catch (Throwable $e) {
+                $error = 'Suppression impossible.';
+            }
         }
     }
 }
@@ -80,6 +86,7 @@ require __DIR__ . '/partials/nav.php';
 
   <?php if (in_array($role, ['admin', 'trainer'], true)): ?>
     <form method="post" class="glass-card p-3 mb-4 row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="action" value="create">
       <div class="col-md-4">
         <label class="form-label small">Étudiant</label>
@@ -153,6 +160,7 @@ require __DIR__ . '/partials/nav.php';
             <?php if ($role === 'admin'): ?>
               <td class="text-end">
                 <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette inscription ?');">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="id" value="<?= htmlspecialchars((string)$e['_id'], ENT_QUOTES, 'UTF-8') ?>">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>

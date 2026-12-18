@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/csrf.php';
 
 startSecureSession();
 
@@ -14,27 +15,31 @@ if (!empty($_SESSION['user'])) {
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = strtolower(trim((string)($_POST['email'] ?? '')));
-    $password = (string)($_POST['password'] ?? '');
-
-    if ($email === '' || $password === '') {
-        $error = 'Veuillez renseigner votre e-mail et votre mot de passe.';
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Jeton CSRF invalide ou expiré.';
     } else {
-        $db = getMongoDatabase();
-        $user = $db->users->findOne(['email' => $email]);
+        $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        $password = (string)($_POST['password'] ?? '');
 
-        if ($user !== null && password_verify($password, (string)($user['password_hash'] ?? ''))) {
-            session_regenerate_id(true);
-            $_SESSION['user'] = [
-                'id' => (string)$user['_id'],
-                'email' => (string)$user['email'],
-                'name' => (string)($user['name'] ?? $user['email']),
-                'role' => (string)($user['role'] ?? 'student'),
-            ];
-            header('Location: /index.php');
-            exit;
+        if ($email === '' || $password === '') {
+            $error = 'Veuillez renseigner votre e-mail et votre mot de passe.';
+        } else {
+            $db = getMongoDatabase();
+            $user = $db->users->findOne(['email' => $email]);
+
+            if ($user !== null && password_verify($password, (string)($user['password_hash'] ?? ''))) {
+                session_regenerate_id(true);
+                $_SESSION['user'] = [
+                    'id' => (string)$user['_id'],
+                    'email' => (string)$user['email'],
+                    'name' => (string)($user['name'] ?? $user['email']),
+                    'role' => (string)($user['role'] ?? 'student'),
+                ];
+                header('Location: /index.php');
+                exit;
+            }
+            $error = 'Identifiants invalides.';
         }
-        $error = 'Identifiants invalides.';
     }
 }
 
@@ -51,6 +56,7 @@ require __DIR__ . '/partials/nav.php';
     <?php endif; ?>
 
     <form method="post" class="vstack gap-3">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <div>
         <label class="form-label" for="email">E-mail</label>
         <input class="form-control" id="email" name="email" type="email" required autofocus>

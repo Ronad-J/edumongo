@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/csrf.php';
 
 requireRole(['admin', 'trainer', 'student']);
 
@@ -12,39 +13,44 @@ $message = null;
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role === 'admin') {
-    $action = (string)($_POST['action'] ?? '');
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Jeton CSRF invalide ou expiré.';
+    } else {
 
-    if ($action === 'create') {
-        $code = strtoupper(trim((string)($_POST['code'] ?? '')));
-        $title = trim((string)($_POST['title'] ?? ''));
-        $domain = trim((string)($_POST['domain'] ?? 'Développement'));
-        $level = trim((string)($_POST['level'] ?? 'Initiation'));
-        $hours = max(1, (int)($_POST['hours'] ?? 20));
+        $action = (string)($_POST['action'] ?? '');
 
-        if ($code === '' || $title === '') {
-            $error = 'Code et titre sont obligatoires.';
-        } else {
-            try {
-                $db->courses->insertOne([
-                    'code' => $code,
-                    'title' => $title,
-                    'domain' => $domain,
-                    'level' => $level,
-                    'hours' => $hours,
-                    'created_at' => new MongoDB\BSON\UTCDateTime(),
-                ]);
-                $message = 'Formation ajoutée.';
-            } catch (Throwable $e) {
-                $error = 'Code de formation déjà existant.';
+        if ($action === 'create') {
+            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+            $title = trim((string)($_POST['title'] ?? ''));
+            $domain = trim((string)($_POST['domain'] ?? 'Développement'));
+            $level = trim((string)($_POST['level'] ?? 'Initiation'));
+            $hours = max(1, (int)($_POST['hours'] ?? 20));
+
+            if ($code === '' || $title === '') {
+                $error = 'Code et titre sont obligatoires.';
+            } else {
+                try {
+                    $db->courses->insertOne([
+                        'code' => $code,
+                        'title' => $title,
+                        'domain' => $domain,
+                        'level' => $level,
+                        'hours' => $hours,
+                        'created_at' => new MongoDB\BSON\UTCDateTime(),
+                    ]);
+                    $message = 'Formation ajoutée.';
+                } catch (Throwable $e) {
+                    $error = 'Code de formation déjà existant.';
+                }
             }
-        }
-    } elseif ($action === 'delete') {
-        $id = (string)($_POST['id'] ?? '');
-        try {
-            $db->courses->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
-            $message = 'Formation supprimée.';
-        } catch (Throwable $e) {
-            $error = 'Suppression impossible.';
+        } elseif ($action === 'delete') {
+            $id = (string)($_POST['id'] ?? '');
+            try {
+                $db->courses->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
+                $message = 'Formation supprimée.';
+            } catch (Throwable $e) {
+                $error = 'Suppression impossible.';
+            }
         }
     }
 }
@@ -67,6 +73,7 @@ require __DIR__ . '/partials/nav.php';
 
   <?php if ($role === 'admin'): ?>
     <form method="post" class="glass-card p-3 mb-4 row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="action" value="create">
       <div class="col-md-2">
         <label class="form-label small">Code</label>
@@ -113,6 +120,7 @@ require __DIR__ . '/partials/nav.php';
             <?php if ($role === 'admin'): ?>
               <td class="text-end">
                 <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette formation ?');">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="id" value="<?= htmlspecialchars((string)$c['_id'], ENT_QUOTES, 'UTF-8') ?>">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
