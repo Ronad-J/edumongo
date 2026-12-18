@@ -5,39 +5,61 @@ require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
 require_once __DIR__ . '/../config/csrf.php';
 
+// Tout utilisateur connecté peut ouvrir la page, mais le périmètre dépend du rôle
 requireRole(['admin', 'trainer', 'student']);
 
 $db = getMongoDatabase();
-$role = currentUser()['role'] ?? 'student';
+$currentUser = currentUser() ?? [];
+$role = (string)($currentUser['role'] ?? 'student');
+$userEmail = (string)($currentUser['email'] ?? '');
 $message = null;
 $error = null;
 
-$studentsList = iterator_to_array($db->students->find([], ['sort' => ['name' => 1]]));
+// Blocage strict côté serveur : un étudiant ne peut jamais envoyer de POST
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($role, ['admin', 'trainer'], true)) {
+    http_response_code(403);
+    exit('Accès refusé.');
+}
+
+// Isolation des données : un étudiant ne charge que son propre profil, pas toute la promo
+$currentStudentDoc = null;
+if ($role === 'student') {
+    $currentStudentDoc = $userEmail !== ''
+        ? $db->students->findOne(['email' => $userEmail])
+        : null;
+    $studentsList = $currentStudentDoc !== null ? [$currentStudentDoc] : [];
+} else {
+    $studentsList = iterator_to_array($db->students->find([], ['sort' => ['name' => 1]]));
+}
+
 $coursesList = iterator_to_array($db->courses->find([], ['sort' => ['code' => 1]]));
 
 $studentMap = [];
 foreach ($studentsList as $s) {
     $studentMap[(string)$s['_id']] = (string)($s['name'] ?? $s['student_code'] ?? '');
 }
+
 $courseMap = [];
 foreach ($coursesList as $c) {
     $courseMap[(string)$c['_id']] = (string)($c['code'] ?? '') . ' — ' . (string)($c['title'] ?? '');
 }
 
+// Traitement des écritures (réservé à admin / trainer)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($role, ['admin', 'trainer'], true)) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
         $error = 'Jeton CSRF invalide ou expiré.';
     } else {
-
         $action = (string)($_POST['action'] ?? '');
 
         if ($action === 'create') {
             $studentIdRaw = (string)($_POST['student_id'] ?? '');
             $courseIdRaw = (string)($_POST['course_id'] ?? '');
             $status = (string)($_POST['status'] ?? 'enrolled');
+
             if (!in_array($status, ['enrolled', 'in_progress', 'completed'], true)) {
                 $status = 'enrolled';
             }
+
             $progress = match ($status) {
                 'completed' => 100,
                 'in_progress' => max(1, min(99, (int)($_POST['progress'] ?? 25))),
@@ -45,16 +67,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($role, ['admin', 'trainer'
             };
 
             try {
+                // Validation explicite des identifiants MongoDB avant insertion
+                $studentObjectId = new MongoDB\BSON\ObjectId($studentIdRaw);
+                $courseObjectId = new MongoDB\BSON\ObjectId($courseIdRaw);
+
                 $db->enrollments->insertOne([
-                    'student_id' => new MongoDB\BSON\ObjectId($studentIdRaw),
-                    'course_id' => new MongoDB\BSON\ObjectId($courseIdRaw),
+                    'student_id' => $studentObjectId,
+                    'course_id' => $courseObjectId,
                     'status' => $status,
                     'progress' => $progress,
                     'enrolled_at' => new MongoDB\BSON\UTCDateTime(),
                 ]);
                 $message = 'Inscription enregistrée.';
             } catch (Throwable $e) {
-                $error = 'Inscription impossible (étudiant déjà inscrit à cette formation).';
+                $error = 'Inscription impossible (identifiant invalide ou étudiant déjà inscrit).';
             }
         } elseif ($action === 'delete' && $role === 'admin') {
             $id = (string)($_POST['id'] ?? '');
@@ -68,7 +94,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($role, ['admin', 'trainer'
     }
 }
 
-$enrollments = $db->enrollments->find([], ['sort' => ['_id' => -1], 'limit' => 200]);
+// Filtrage MongoDB : un étudiant ne voit que ses propres inscriptions
+$enrollmentFilter = [];
+if ($role === 'student') {
+    $enrollmentFilter = $currentStudentDoc !== null
+        ? ['student_id' => $currentStudentDoc['_id']]
+        : ['_id' => null]; // Aucun résultat si le compte n'est pas lié à un document students
+}
+
+$enrollments = $db->enrollments->find($enrollmentFilter, ['sort' => ['_id' => -1], 'limit' => 200]);
 
 $pageTitle = 'Inscriptions — EduMongo';
 require __DIR__ . '/partials/layout_head.php';

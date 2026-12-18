@@ -2,18 +2,19 @@
 declare(strict_types=1);
 $user = currentUser();
 $role = $user['role'] ?? '';
+$homeUrl = ($role === 'student') ? '/student_portal.php' : '/index.php';
 ?>
 <nav class="navbar navbar-expand-lg border-bottom border-secondary-subtle mb-4">
   <div class="container">
-    <a class="navbar-brand fw-semibold" href="/index.php">EduMongo</a>
-    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+    <a class="navbar-brand fw-semibold" href="<?= htmlspecialchars($homeUrl, ENT_QUOTES, 'UTF-8') ?>">EduMongo</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Basculer la navigation">
       <span class="navbar-toggler-icon"></span>
     </button>
     <div class="collapse navbar-collapse" id="mainNav">
       <?php if ($user !== null): ?>
         <ul class="navbar-nav me-auto gap-1">
-          <li class="nav-item"><a class="nav-link" href="/index.php">Tableau de bord</a></li>
           <?php if (in_array($role, ['admin', 'trainer'], true)): ?>
+            <li class="nav-item"><a class="nav-link" href="/index.php">Tableau de bord</a></li>
             <li class="nav-item"><a class="nav-link" href="/students.php">Étudiants</a></li>
             <li class="nav-item"><a class="nav-link" href="/trainers.php">Formateurs</a></li>
           <?php endif; ?>
