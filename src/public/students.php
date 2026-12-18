@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../config/csrf.php';
 
 requireRole(['admin', 'trainer']);
 
@@ -12,38 +13,43 @@ $message = null;
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = (string)($_POST['action'] ?? '');
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $error = 'Jeton CSRF invalide ou expiré.';
+    } else {
 
-    if ($action === 'create' && $role === 'admin') {
-        $code = strtoupper(trim((string)($_POST['student_code'] ?? '')));
-        $name = trim((string)($_POST['name'] ?? ''));
-        $email = strtolower(trim((string)($_POST['email'] ?? '')));
-        $cohort = trim((string)($_POST['cohort'] ?? 'Promo 2026'));
+        $action = (string)($_POST['action'] ?? '');
 
-        if ($code === '' || $name === '' || $email === '') {
-            $error = 'Code, nom et e-mail sont obligatoires.';
-        } else {
-            try {
-                $db->students->insertOne([
-                    'student_code' => $code,
-                    'name' => $name,
-                    'email' => $email,
-                    'cohort' => $cohort !== '' ? $cohort : 'Promo 2026',
-                    'status' => 'active',
-                    'created_at' => new MongoDB\BSON\UTCDateTime(),
-                ]);
-                $message = 'Étudiant ajouté.';
-            } catch (Throwable $e) {
-                $error = 'Impossible d’ajouter cet étudiant (e-mail ou code déjà utilisé).';
+        if ($action === 'create' && $role === 'admin') {
+            $code = strtoupper(trim((string)($_POST['student_code'] ?? '')));
+            $name = trim((string)($_POST['name'] ?? ''));
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $cohort = trim((string)($_POST['cohort'] ?? 'Promo 2026'));
+
+            if ($code === '' || $name === '' || $email === '') {
+                $error = 'Code, nom et e-mail sont obligatoires.';
+            } else {
+                try {
+                    $db->students->insertOne([
+                        'student_code' => $code,
+                        'name' => $name,
+                        'email' => $email,
+                        'cohort' => $cohort !== '' ? $cohort : 'Promo 2026',
+                        'status' => 'active',
+                        'created_at' => new MongoDB\BSON\UTCDateTime(),
+                    ]);
+                    $message = 'Étudiant ajouté.';
+                } catch (Throwable $e) {
+                    $error = 'Impossible d’ajouter cet étudiant (e-mail ou code déjà utilisé).';
+                }
             }
-        }
-    } elseif ($action === 'delete' && $role === 'admin') {
-        $id = (string)($_POST['id'] ?? '');
-        try {
-            $db->students->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
-            $message = 'Étudiant supprimé.';
-        } catch (Throwable $e) {
-            $error = 'Suppression impossible.';
+        } elseif ($action === 'delete' && $role === 'admin') {
+            $id = (string)($_POST['id'] ?? '');
+            try {
+                $db->students->deleteOne(['_id' => new MongoDB\BSON\ObjectId($id)]);
+                $message = 'Étudiant supprimé.';
+            } catch (Throwable $e) {
+                $error = 'Suppression impossible.';
+            }
         }
     }
 }
@@ -79,6 +85,7 @@ require __DIR__ . '/partials/nav.php';
 
   <?php if ($role === 'admin'): ?>
     <form method="post" class="glass-card p-3 mb-4 row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="action" value="create">
       <div class="col-md-2">
         <label class="form-label small">Code</label>
@@ -128,6 +135,7 @@ require __DIR__ . '/partials/nav.php';
             <?php if ($role === 'admin'): ?>
               <td class="text-end">
                 <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cet étudiant ?');">
+                  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="id" value="<?= htmlspecialchars((string)$s['_id'], ENT_QUOTES, 'UTF-8') ?>">
                   <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer</button>
